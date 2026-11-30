@@ -47,7 +47,7 @@ ensure_service_running postgres
 # Keep these bounds aligned with backend maxQueueShards/maxScrapeQueueShards.
 # Exactly 194 O(1) cardinality reads, independent of the proxy payload keyspace.
 queue_snapshot="$("${COMPOSE_CMD[@]}" exec -T redis sh -ec '
-export REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+if [ -n "${REDIS_PASSWORD:-}" ]; then export REDISCLI_AUTH="${REDIS_PASSWORD}"; fi
 exec redis-cli --raw EVAL "$1" 0
 ' sh '
 local proxy = redis.call("ZCARD", "proxy_queue")
