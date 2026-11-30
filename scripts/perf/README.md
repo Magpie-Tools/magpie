@@ -9,7 +9,7 @@ This folder provides a runnable validation harness for million-scale readiness:
 
 ## Backend toolchain and dependency checks
 
-Backend source builds use Go `1.27.2`. Before releasing a toolchain or
+Backend source builds use Go `1.27.4`. Before releasing a toolchain or
 dependency upgrade, run these checks from the sibling `magpie-backend`
 repository:
 
@@ -183,13 +183,20 @@ arrive, which also affects TCP rotator pools immediately after the upgrade.
 - `k6`
 - `docker` with compose support
 
-## Required auth inputs
+## Auth inputs
 
-One of these:
+All suites in one gate run use the same account, so the read suites see the
+seeded pool and repeated imports land in the same workspace. Supply one of:
 
-- `MAGPIE_TOKEN` (recommended for CI)
-- `MAGPIE_USER_EMAIL` + `MAGPIE_USER_PASSWORD`
-  - if missing and `MAGPIE_REGISTER_IF_MISSING=true` (default), scripts auto-register a user
+- `MAGPIE_TOKEN` (recommended for CI and required where public registration is
+  disabled, which includes the production Compose file)
+- `MAGPIE_USER_EMAIL` + `MAGPIE_USER_PASSWORD`; the first suite registers the
+  account when it does not exist and `MAGPIE_REGISTER_IF_MISSING=true` (default)
+
+With neither, `run-gate.sh` registers a new account with a random password and
+saves its credentials to `perf-account.env` (mode `0600`) in the artifact
+directory. Running a suite directly without credentials registers a new,
+empty account each time.
 
 Optional:
 
@@ -199,15 +206,75 @@ Optional:
 
 ## Workload scripts
 
+- `k6/seed.js`
+  - imports the whole proxy pool once; `run-gate.sh` runs it before the start
+    snapshot
 - `k6/read-path.js`
-  - read-heavy REST/GraphQL checks
+  - the requests the UI makes on first load: the proxy list (40 rows with the
+    default columns), filter options, the dashboard query, the viewer, and a
+    proxy's check history (first page of 20, newest first)
   - default duration: `30m`
 - `k6/write-path.js`
-  - sustained `/api/addProxies` ingestion
+  - sustained `/api/addProxies` ingestion from the proxy pool
   - default duration: `30m`
 - `k6/mixed-soak.js`
   - mixed read/write soak profile
   - default duration: `2h`
+
+The dashboard query in `read-path.js` is a copy of `DASHBOARD_QUERY` in
+`magpie-frontend/src/app/services/graphql.service.ts`. Update both together.
+
+### Proxy pool
+
+Imports draw from a finite pool, so the routes a run adds are bounded by the
+pool size. By default the pool holds 10,000 generated routes in the RFC 5737
+documentation networks (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`).
+Those addresses are never routed on the public internet, so the checker's
+attempts to reach them cannot touch a third-party host; every such route checks
+as dead. Set `PERF_PROXY_POOL_SIZE` (up to 49,158,144) to the route count you
+want to measure, or set `PERF_PROXY_FIXTURE_FILE` to a text file of controlled
+proxy addresses instead. Set one or the other, not both. k6 reads a fixture
+file once and shares it between VUs. Blank lines are ignored, and an empty
+file fails before requests start. Use reachable proxies on an isolated network
+when checks should exercise controlled services.
+
+`seed.js` imports the pool in batches of `PERF_SEED_BATCH_SIZE` (default
+`5000`) within `PERF_SEED_MAX_DURATION` (default `2h`). It fails when an import
+response is invalid or when no proxy is visible afterwards, for example because
+the blacklist rejected the pool. Because seeding happens before the start
+snapshot, the suites' imports repeat existing routes and measure reimport
+behavior. Run a separate churn exercise with new and deleted routes to assess
+inventory growth and cleanup under load.
+
+### Pass criteria
+
+Each scenario has an error budget: 1% of requests for reads and 2% for imports.
+A request counts against it when any of its checks fails, whether through an
+HTTP error, a malformed body or an HTTP-200 GraphQL error. The
+`perf_invalid_responses` and `http_req_failed` thresholds both enforce the
+budget per scenario. Each scenario must also issue requests and may drop at
+most `PERF_MAX_DROPPED_ITERATION_RATIO` (default `0.001`) of its scheduled
+arrivals; at 30 requests per second for 30 minutes that allows 54 drops. Short
+runs allow none. These failures propagate to `run-gate.sh` before it can
+report PASS.
+
+Read and mixed suites require an existing proxy in the authenticated workspace
+for statistics requests. Missing samples fail setup, with a failed
+missing-sample metric; the suites never replace statistics requests with list
+reads.
+
+The command regression runs the shipped suites against a disposable HTTP
+fixture. It covers valid responses, the UI's request parameters, HTTP-200
+application errors inside and beyond the error budget, missing sample proxies,
+seeding, the pool bounds and insufficient VUs. Run it with k6 installed:
+
+```bash
+python3 -m unittest discover -s scripts/tests -p test_perf_gate.py -v
+```
+
+Distribution CI installs k6 `2.3.0` and runs this regression with the tooling
+suite. Set `MAGPIE_TEST_PERF_ARTIFACT_DIR` to retain fixture command logs and
+summaries while investigating a failure.
 
 ## Quick run
 
@@ -216,8 +283,9 @@ cd scripts/perf
 ./run-gate.sh
 ```
 
-By default this runs 30-minute read and write suites plus a required 24-hour
-mixed soak. Release mode rejects shorter soaks and missing drop-budget logs.
+The gate seeds the proxy pool, captures the start snapshot, then runs 30-minute
+read and write suites plus a required 24-hour mixed soak. Release mode rejects
+shorter soaks and missing drop-budget logs.
 For a short functional check, use `PERF_GATE_MODE=smoke ./run-gate.sh`. Smoke
 mode defaults to one minute per read/write suite and two minutes of mixed load;
 it does not establish production capacity.
@@ -272,6 +340,8 @@ You can tune gate budgets for your infra:
 - `PERF_MAX_PROXY_STATISTICS_BYTES_DELTA` (default `16106127360`)
 - `PERF_MAX_DATABASE_BYTES_DELTA` (default `21474836480`)
 - `PERF_PROXY_STAT_DROPS_BUDGET` (default `0`)
+- `PERF_MAX_DROPPED_ITERATION_RATIO` (default `0.001`, share of each
+  scenario's scheduled arrivals that k6 may drop; at least `0` and below `1`)
 - `PERF_DROP_LOG_SINCE` (gate default: start timestamp; standalone default: `24h`)
 - `PERF_DROP_BUDGET_SOURCE` (default `auto`)
 - `PERF_BACKEND_LOG_FILE` (used when drop-budget source is `file` or `auto` fallback)
@@ -279,6 +349,8 @@ You can tune gate budgets for your infra:
 ## Suite-level load controls
 
 The `k6` scripts expose per-suite rate/vu env vars (for example `PERF_RATE_PROXY_PAGE`, `PERF_RATE_ADD_PROXIES`, `PERF_SOAK_RATE_PROXY_PAGE`). See each script header for defaults.
+See [Proxy pool](#proxy-pool) for `PERF_PROXY_POOL_SIZE`, `PERF_PROXY_FIXTURE_FILE`
+and the seeding controls.
 
 ## Local backend (no backend container)
 
@@ -296,8 +368,10 @@ cd scripts/perf
 PERF_BACKEND_LOG_FILE=/tmp/magpie-backend.log ./run-gate.sh
 ```
 
-The artifact directory contains start/end snapshots and JSON summaries from all
-three k6 suites. Keep backend logs for the complete run, including rotated logs,
-and record hardware, route count, shard count, tenant sharing, checker/scraper
-settings and maintenance settings with the results. A passing small dataset
-does not establish throughput for millions of proxies.
+The artifact directory contains start/end snapshots and JSON summaries from the
+seed step and all three k6 suites. Keep backend logs for the complete run,
+including rotated logs, and record hardware, route count, pool size, shard
+count, tenant sharing, checker/scraper settings and maintenance settings with
+the results. A passing small dataset does not establish throughput for millions
+of proxies; raise `PERF_PROXY_POOL_SIZE` or seed the workspace to the intended
+route count first.
