@@ -209,8 +209,66 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  # Optional SearXNG instance for the SearXNG plugin. It starts only with the
+  # "searxng" profile: set COMPOSE_PROFILES=searxng in .env. Magpie reaches it at
+  # http://searxng:8080 on the compose network; it publishes no host port.
+  searxng-config:
+    image: alpine:3.23
+    profiles: ["searxng"]
+    network_mode: none
+    user: "0:0"
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        secret="$$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+        cat > /etc/searxng/settings.yml <<EOF
+        # Written by Magpie's searxng-config service on every start.
+        use_default_settings: true
+        server:
+          secret_key: "$${secret}"
+          limiter: false
+          image_proxy: false
+        search:
+          formats:
+            - html
+            - json
+        EOF
+    volumes:
+      - searxng_config:/etc/searxng
+    restart: "no"
+
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng}:${SEARXNG_TAG:-latest}
+    container_name: magpie_searxng
+    profiles: ["searxng"]
+    depends_on:
+      searxng-config:
+        condition: service_completed_successfully
+    volumes:
+      - searxng_config:/etc/searxng
+      - searxng_cache:/var/cache/searxng
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "${SEARXNG_CPU_LIMIT:-1.00}"
+          memory: "${SEARXNG_MEMORY_LIMIT:-512M}"
+        reservations:
+          cpus: "${SEARXNG_CPU_RESERVATION:-0.10}"
+          memory: "${SEARXNG_MEMORY_RESERVATION:-128M}"
+    logging: *default-logging
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
   backend_data:
   backend_browser_cache:
+  searxng_config:
+  searxng_cache:

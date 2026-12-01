@@ -36,6 +36,7 @@ dashboard, and connect your applications through the API or a rotating proxy.
 ## Features
 
 - Collects proxies automatically from web sources and supports imports of proxy lists and provider endpoints.
+- Can find new proxy sources through a self-hosted SearXNG instance, included as an optional Compose service.
 - Continuously checks HTTP, HTTPS, SOCKS4, and/or SOCKS5 proxies, with checker rules for different tags.
 - Provides rotating proxy endpoints that select healthy upstream proxies.
 - Tracks proxy health, latency, uptime, and reputation.
@@ -89,6 +90,10 @@ Then migrate and start:
 ```bash
 docker compose run --rm backend --migrate-only && docker compose up -d
 ```
+
+To also run the optional SearXNG instance for source discovery, add
+`COMPOSE_PROFILES=searxng` to `.env` before starting. See the
+[SearXNG plugin guide](https://magpie.tools/docs/user-guide/searxng).
 
 Open [http://localhost:5050](http://localhost:5050) and register your first
 account. The first registered account becomes the administrator in the default
