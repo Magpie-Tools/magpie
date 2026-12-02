@@ -97,21 +97,27 @@ case "${DROP_SOURCE}" in
     ;;
 esac
 
-log_output="$(read_log_stream "${resolved_source}")"
-if [ -z "${log_output}" ]; then
-  echo "FAIL: backend log source is empty; no drop-budget evidence." >&2
+# Retain only the maximum counter. Long soaks can produce gigabytes of logs.
+# pipefail also rejects a source that emits partial output and then fails.
+if ! max_dropped="$(read_log_stream "${resolved_source}" | awk '
+  length($0) > 0 { seen = 1 }
+  {
+    line = $0
+    while (match(line, /dropped_total[=:[:space:]]*[0-9]+/)) {
+      value = substr(line, RSTART, RLENGTH)
+      sub(/^dropped_total[=:[:space:]]*/, "", value)
+      if (value + 0 > maximum) maximum = value + 0
+      line = substr(line, RSTART + RLENGTH)
+    }
+  }
+  END {
+    if (!seen) exit 1
+    printf "%.0f\n", maximum + 0
+  }
+')"; then
+  echo "FAIL: backend log source failed or is empty; no complete drop-budget evidence." >&2
   exit 1
 fi
-
-max_dropped="0"
-while IFS= read -r line; do
-  if [[ "${line}" =~ dropped_total[=:[:space:]]*([0-9]+) ]]; then
-    current="${BASH_REMATCH[1]}"
-    if [ "${current}" -gt "${max_dropped}" ]; then
-      max_dropped="${current}"
-    fi
-  fi
-done <<<"${log_output}"
 
 echo "proxy_statistics_dropped_total_max=${max_dropped}"
 echo "drop_budget=${DROP_BUDGET}"
