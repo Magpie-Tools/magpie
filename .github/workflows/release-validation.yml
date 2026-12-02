@@ -26,6 +26,9 @@ jobs:
       MAGPIE_TEST_DOCKER_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@v7
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '2.3.0'
       - run: pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
       - run: docker pull alpine:3.23
       - run: find scripts -name '*.sh' -print0 | xargs -0 -n1 bash -n

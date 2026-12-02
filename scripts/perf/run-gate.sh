@@ -40,22 +40,42 @@ case "${GATE_MODE}" in
 esac
 export PERF_GATE_MODE="${GATE_MODE}"
 export PERF_DROP_LOG_SINCE="${PERF_DROP_LOG_SINCE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+K6_ARGS=(--no-thresholds=false --no-setup=false --no-usage-report)
+if [ -n "${PERF_K6_CONFIG_FILE:-}" ]; then
+  K6_ARGS+=(--config "${PERF_K6_CONFIG_FILE}")
+fi
 
 START_SNAPSHOT="${ARTIFACT_DIR}/snapshot.start.env"
 END_SNAPSHOT="${ARTIFACT_DIR}/snapshot.end.env"
+
+# Every suite must use one account: the read suites need the seeded pool, and
+# repeated imports must land in the same workspace.
+if [ -z "${MAGPIE_TOKEN:-}" ] && [ -z "${MAGPIE_USER_EMAIL:-}" ]; then
+  MAGPIE_USER_EMAIL="perf-gate-$(date -u +%Y%m%d%H%M%S)-$$@magpie.local"
+  MAGPIE_USER_PASSWORD="Pg1-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  export MAGPIE_USER_EMAIL MAGPIE_USER_PASSWORD
+  ACCOUNT_FILE="${ARTIFACT_DIR}/perf-account.env"
+  (umask 077 && printf 'MAGPIE_USER_EMAIL=%s\nMAGPIE_USER_PASSWORD=%s\n' \
+    "${MAGPIE_USER_EMAIL}" "${MAGPIE_USER_PASSWORD}" >"${ACCOUNT_FILE}")
+  echo "Using new test account ${MAGPIE_USER_EMAIL}; credentials saved to ${ACCOUNT_FILE}."
+fi
+
+# Seed before the start snapshot so the pool's routes are part of the baseline.
+echo "Seeding the proxy pool..."
+k6 run "${K6_ARGS[@]}" --summary-export="${ARTIFACT_DIR}/seed.summary.json" "${K6_DIR}/seed.js"
 
 echo "Capturing start snapshot..."
 "${SCRIPT_DIR}/capture-snapshot.sh" >"${START_SNAPSHOT}"
 
 echo "Running read-path suite (${READ_DURATION})..."
-k6 run --summary-export="${ARTIFACT_DIR}/read.summary.json" -e PERF_DURATION="${READ_DURATION}" "${K6_DIR}/read-path.js"
+k6 run "${K6_ARGS[@]}" --summary-export="${ARTIFACT_DIR}/read.summary.json" -e PERF_DURATION="${READ_DURATION}" "${K6_DIR}/read-path.js"
 
 echo "Running write-path suite (${WRITE_DURATION})..."
-k6 run --summary-export="${ARTIFACT_DIR}/write.summary.json" -e PERF_DURATION="${WRITE_DURATION}" "${K6_DIR}/write-path.js"
+k6 run "${K6_ARGS[@]}" --summary-export="${ARTIFACT_DIR}/write.summary.json" -e PERF_DURATION="${WRITE_DURATION}" "${K6_DIR}/write-path.js"
 
 if [ "${SOAK_DURATION}" != "0" ]; then
   echo "Running mixed-soak suite (${SOAK_DURATION})..."
-  k6 run --summary-export="${ARTIFACT_DIR}/soak.summary.json" -e PERF_SOAK_DURATION="${SOAK_DURATION}" "${K6_DIR}/mixed-soak.js"
+  k6 run "${K6_ARGS[@]}" --summary-export="${ARTIFACT_DIR}/soak.summary.json" -e PERF_SOAK_DURATION="${SOAK_DURATION}" "${K6_DIR}/mixed-soak.js"
 else
   echo "Skipping mixed-soak suite (set PERF_SOAK_DURATION to run it)."
 fi
