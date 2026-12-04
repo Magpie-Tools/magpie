@@ -20,8 +20,8 @@ services:
     restart: "no"
 
   backend:
-    image: ${MAGPIE_BACKEND_IMAGE:-kuuchen/magpie-backend}:${MAGPIE_BACKEND_TAG:-${MAGPIE_IMAGE_TAG:-latest}}
-    container_name: magpie_backend
+    image: ${MAGLANE_BACKEND_IMAGE:-${MAGPIE_BACKEND_IMAGE:-maglane/backend}}:${MAGLANE_BACKEND_TAG:-${MAGPIE_BACKEND_TAG:-${MAGLANE_IMAGE_TAG:-${MAGPIE_IMAGE_TAG:-latest}}}}
+    container_name: maglane_backend
     command:
       - -rod=bin=/usr/lib/chromium/chromium
     ports:
@@ -29,7 +29,10 @@ services:
       - "20000-20100:20000-20100"
       - "20000-20100:20000-20100/udp"
     environment:
-      - MAGPIE_ENV=${MAGPIE_ENV:-development}
+      - MAGLANE_ENV=${MAGLANE_ENV:-${MAGPIE_ENV:-development}}
+      - MAGLANE_INSTANCE_ID=${MAGLANE_INSTANCE_ID:-${MAGPIE_INSTANCE_ID:-}}
+      - MAGLANE_INSTANCE_NAME=${MAGLANE_INSTANCE_NAME:-${MAGPIE_INSTANCE_NAME:-}}
+      - MAGLANE_INSTANCE_REGION=${MAGLANE_INSTANCE_REGION:-${MAGPIE_INSTANCE_REGION:-}}
       - STRICT_SECRET_VALIDATION=${STRICT_SECRET_VALIDATION:-}
       - DEVELOPMENT_FIXTURES=${DEVELOPMENT_FIXTURES:-false}
       - PROXY_ENCRYPTION_KEY=${PROXY_ENCRYPTION_KEY:?Set PROXY_ENCRYPTION_KEY in .env}
@@ -83,7 +86,7 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - redisUrl=${REDIS_URL:-redis://redis:6379}
       - REDIS_MODE=${REDIS_MODE:-single}
-      - REDIS_MASTER_NAME=${REDIS_MASTER_NAME:-magpie-master}
+      - REDIS_MASTER_NAME=${REDIS_MASTER_NAME:-maglane-master}
       - REDIS_SENTINEL_ADDRS=${REDIS_SENTINEL_ADDRS:-redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379}
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - REDIS_SENTINEL_PASSWORD=${REDIS_SENTINEL_PASSWORD:-}
@@ -92,8 +95,8 @@ services:
       - PROXY_EXPORT_TIMEOUT_SECONDS=${PROXY_EXPORT_TIMEOUT_SECONDS:-300}
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=${DB_NAME:-magpie}
-      - DB_USERNAME=${DB_USERNAME:-magpie_user}
+      - DB_NAME=${DB_NAME:-maglane}
+      - DB_USERNAME=${DB_USERNAME:-maglane_user}
       - DB_PASSWORD=${DB_PASSWORD:-ChangeMeToAStrongDbPassword}
       - DB_SSLMODE=${DB_SSLMODE:-disable}
       - DB_AUTO_MIGRATE=${DB_AUTO_MIGRATE:-false}
@@ -134,8 +137,8 @@ services:
     stop_grace_period: ${BACKEND_STOP_GRACE_PERIOD:-90s}
 
   frontend:
-    image: ${MAGPIE_FRONTEND_IMAGE:-kuuchen/magpie-frontend}:${MAGPIE_FRONTEND_TAG:-${MAGPIE_IMAGE_TAG:-latest}}
-    container_name: magpie_frontend
+    image: ${MAGLANE_FRONTEND_IMAGE:-${MAGPIE_FRONTEND_IMAGE:-maglane/frontend}}:${MAGLANE_FRONTEND_TAG:-${MAGPIE_FRONTEND_TAG:-${MAGLANE_IMAGE_TAG:-${MAGPIE_IMAGE_TAG:-latest}}}}
+    container_name: maglane_frontend
     environment:
       - EXPORT_PROXY_READ_TIMEOUT_SECONDS=${EXPORT_PROXY_READ_TIMEOUT_SECONDS:-310}
     ports:
@@ -155,11 +158,11 @@ services:
 
   postgres:
     image: postgres:17
-    container_name: magpie_db
+    container_name: maglane_db
     environment:
-      POSTGRES_USER: ${DB_USERNAME:-magpie_user}
+      POSTGRES_USER: ${DB_USERNAME:-maglane_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-ChangeMeToAStrongDbPassword}
-      POSTGRES_DB: ${DB_NAME:-magpie}
+      POSTGRES_DB: ${DB_NAME:-maglane}
     ports:
       - "127.0.0.1:5434:5432"
     volumes:
@@ -183,7 +186,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: magpie_redis
+    container_name: maglane_redis
     environment:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     command:
@@ -210,7 +213,7 @@ services:
     restart: unless-stopped
 
   # Optional SearXNG instance for the SearXNG plugin. It starts only with the
-  # "searxng" profile: set COMPOSE_PROFILES=searxng in .env. Magpie reaches it at
+  # "searxng" profile: set COMPOSE_PROFILES=searxng in .env. Maglane reaches it at
   # http://searxng:8080 on the compose network; it publishes no host port.
   searxng-config:
     image: alpine:3.23
@@ -223,7 +226,7 @@ services:
       - |
         secret="$$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
         cat > /etc/searxng/settings.yml <<EOF
-        # Written by Magpie's searxng-config service on every start.
+        # Written by Maglane's searxng-config service on every start.
         use_default_settings: true
         server:
           secret_key: "$${secret}"
@@ -240,7 +243,7 @@ services:
 
   searxng:
     image: ${SEARXNG_IMAGE:-searxng/searxng}:${SEARXNG_TAG:-latest}
-    container_name: magpie_searxng
+    container_name: maglane_searxng
     profiles: ["searxng"]
     depends_on:
       searxng-config:

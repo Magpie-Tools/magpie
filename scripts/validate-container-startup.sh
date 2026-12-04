@@ -2,7 +2,7 @@
 set -euo pipefail
 
 IMAGE="${1:?Usage: validate-container-startup.sh BACKEND_IMAGE}"
-TASK_PREFIX="magpie-startup-check-$$"
+TASK_PREFIX="maglane-startup-check-$$"
 NETWORK="${TASK_PREFIX}-net"
 DATA_VOLUME="${TASK_PREFIX}-data"
 CACHE_VOLUME="${TASK_PREFIX}-cache"
@@ -28,7 +28,7 @@ done
 backend_args=(--network "${NETWORK}" \
   -e DB_HOST=postgres -e DB_PORT=5432 -e DB_USERNAME=startup_test -e DB_PASSWORD=startup_test_isolated_password -e DB_NAME=startup_test -e DB_SSLMODE=disable \
   -e PROXY_ENCRYPTION_KEY=startup-check-isolated-encryption-key-0123456789 -e JWT_SECRET= \
-  -e REDIS_URL=redis://redis:6379 -e MAGPIE_ENV=production -e OBSERVABILITY_TOKEN=startup-check-observability-token \
+  -e REDIS_URL=redis://redis:6379 -e MAGLANE_ENV=production -e OBSERVABILITY_TOKEN=startup-check-observability-token \
   -e ALLOW_INSECURE_REGISTRATION_DEFAULTS=true \
   -v "${DATA_VOLUME}:/app/data" -v "${CACHE_VOLUME}:/home/nonroot/.cache/rod")
 
@@ -59,7 +59,7 @@ for volume_case in fresh repaired; do
   fi
   registration_response="$(docker run --rm --network "${NETWORK}" alpine:3.23 wget -S -O /dev/null \
     --header='Content-Type: application/json' \
-    --post-data='{"email":"startup-test@magpie.test","password":"StartupTestPass!123"}' \
+    --post-data='{"email":"startup-test@maglane.test","password":"StartupTestPass!123"}' \
     http://backend:5656/api/register 2>&1 || true)"
   if ! [[ "${registration_response}" =~ HTTP/1\.[01][[:space:]]403 ]]; then
     echo "FAIL: production allowed first-admin bootstrap or returned an unexpected status" >&2

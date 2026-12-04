@@ -140,7 +140,7 @@ class PerfGateTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name)
-        evidence = os.environ.get("MAGPIE_TEST_PERF_ARTIFACT_DIR")
+        evidence = os.environ.get("MAGLANE_TEST_PERF_ARTIFACT_DIR")
         self.evidence = Path(evidence) if evidence else None
         if self.evidence:
             self.evidence.mkdir(parents=True, exist_ok=True)
@@ -163,10 +163,10 @@ class PerfGateTests(unittest.TestCase):
         self.server.graphql_bodies.clear()
         self.server.proxy_batches.clear()
         environment = {key: value for key, value in os.environ.items()
-                       if not key.startswith(("MAGPIE_", "PERF_", "K6_"))}
+                       if not key.startswith(("MAGLANE_", "PERF_", "K6_"))}
         environment.update({
-            "MAGPIE_BASE_URL": f"http://127.0.0.1:{self.server.server_port}",
-            "MAGPIE_TOKEN": "isolated-fixture-token",
+            "MAGLANE_BASE_URL": f"http://127.0.0.1:{self.server.server_port}",
+            "MAGLANE_TOKEN": "isolated-fixture-token",
             "PERF_DURATION": "1s", "PERF_SOAK_DURATION": "1s",
             "PERF_PROXY_BATCH_SIZE": "2", "PERF_SOAK_PROXY_BATCH_SIZE": "2",
             **SUITES[suite], **overrides,

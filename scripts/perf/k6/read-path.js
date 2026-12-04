@@ -123,7 +123,7 @@ export function restProxyFilters(data) {
   });
 }
 
-// The dashboard page's query, copied from magpie-frontend
+// The dashboard page's query, copied from maglane-frontend
 // src/app/services/graphql.service.ts (DASHBOARD_QUERY). Keep the two in sync.
 // A snapshot older than 30 s triggers at most one cluster-wide rebuild per
 // workspace; the request waits at most 2 s for it.

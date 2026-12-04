@@ -9,10 +9,10 @@ from redis_fixture import RedisFixture
 
 
 ROOT = Path(__file__).resolve().parents[2]
-REDIS_URL = os.environ.get("MAGPIE_TEST_REDIS_URL")
+REDIS_URL = os.environ.get("MAGLANE_TEST_REDIS_URL")
 
 
-@unittest.skipUnless(REDIS_URL, "MAGPIE_TEST_REDIS_URL must point to a disposable Redis service")
+@unittest.skipUnless(REDIS_URL, "MAGLANE_TEST_REDIS_URL must point to a disposable Redis service")
 class QueueSnapshotTests(unittest.TestCase):
     def setUp(self):
         # This database belongs exclusively to this integration fixture.
@@ -35,10 +35,10 @@ if "inspect" in args:
 elif "ps" in args:
     print(args[-1])
 elif "exec" in args and "redis" in args:
-    client = RedisFixture(os.environ["MAGPIE_TEST_REDIS_URL"])
+    client = RedisFixture(os.environ["MAGLANE_TEST_REDIS_URL"])
     script = args[-1]
-    if os.environ.get("MAGPIE_TEST_CAPTURE_LUA"):
-        Path(os.environ["MAGPIE_TEST_CAPTURE_LUA"]).write_text(script)
+    if os.environ.get("MAGLANE_TEST_CAPTURE_LUA"):
+        Path(os.environ["MAGLANE_TEST_CAPTURE_LUA"]).write_text(script)
     for count in client.command("EVAL", script, 0):
         print(count)
     client.close()

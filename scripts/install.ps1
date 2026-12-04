@@ -1,33 +1,30 @@
 $ErrorActionPreference = "Stop"
 
-$repoOwner = if ($env:MAGPIE_REPO_OWNER) { $env:MAGPIE_REPO_OWNER } else { "Magpie-Tools" }
-$repoName  = if ($env:MAGPIE_REPO_NAME)  { $env:MAGPIE_REPO_NAME }  else { "magpie" }
-$repoRef   = if ($env:MAGPIE_REPO_REF)   { $env:MAGPIE_REPO_REF }   else { "master" }
+function Get-MaglaneSetting([string]$name, [string]$default = "") {
+  $value = [Environment]::GetEnvironmentVariable("MAGLANE_$name")
+  if (-not $value) {
+    $value = [Environment]::GetEnvironmentVariable("MAGPIE_$name")
+  }
+  if ($value) { return $value }
+  return $default
+}
+
+$repoOwner = Get-MaglaneSetting "REPO_OWNER" "maglane-io"
+$repoName  = Get-MaglaneSetting "REPO_NAME" "maglane"
+$repoRef   = Get-MaglaneSetting "REPO_REF" "master"
 $repoRefPath = if ($repoRef -like "refs/*") { $repoRef } else { "refs/heads/$repoRef" }
 
-$installDir = if ($env:MAGPIE_INSTALL_DIR) { $env:MAGPIE_INSTALL_DIR } else { "magpie" }
+$installDir = Get-MaglaneSetting "INSTALL_DIR" "maglane"
 
 if ([string]::IsNullOrWhiteSpace($installDir) -or $installDir -eq "\") {
-  throw "MAGPIE_INSTALL_DIR must not be empty or '\'."
+  throw "MAGLANE_INSTALL_DIR must not be empty or '\'."
 }
 
-$composeUrl = if ($env:MAGPIE_COMPOSE_URL) {
-  $env:MAGPIE_COMPOSE_URL
-} else {
-  "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.yml"
-}
+$composeUrl = Get-MaglaneSetting "COMPOSE_URL" "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.yml"
 
-$envExampleUrl = if ($env:MAGPIE_ENV_EXAMPLE_URL) {
-  $env:MAGPIE_ENV_EXAMPLE_URL
-} else {
-  "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/.env.example"
-}
+$envExampleUrl = Get-MaglaneSetting "ENV_EXAMPLE_URL" "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/.env.example"
 
-$productionComposeUrl = if ($env:MAGPIE_PRODUCTION_COMPOSE_URL) {
-  $env:MAGPIE_PRODUCTION_COMPOSE_URL
-} else {
-  "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.production.yml"
-}
+$productionComposeUrl = Get-MaglaneSetting "PRODUCTION_COMPOSE_URL" "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.production.yml"
 
 function Test-Command([string]$name) {
   return $null -ne (Get-Command $name -ErrorAction SilentlyContinue)
@@ -108,10 +105,10 @@ if ((Invoke-NativeCommand -FilePath "docker" -Arguments @("info") -Quiet) -ne 0)
   throw $message
 }
 
-$force = $env:MAGPIE_FORCE -eq "1"
+$force = (Get-MaglaneSetting "FORCE") -eq "1"
 if (Test-Path -LiteralPath $installDir) {
   if (-not $force) {
-    throw "Refusing to install into existing path: $installDir. Delete it or set MAGPIE_FORCE=1."
+    throw "Refusing to install into existing path: $installDir. Delete it or set MAGLANE_FORCE=1."
   }
   Remove-Item -LiteralPath $installDir -Recurse -Force
 }
@@ -202,7 +199,7 @@ if ($jwtSecret.Contains("`n") -or $jwtSecret.Contains("`r")) { throw "JWT_SECRET
 if ($env:DB_USERNAME) {
   $dbUsername = $env:DB_USERNAME
 } else {
-  $dbUsername = "magpie_" + (New-RandomAlnum -length 12 -alphabet "abcdefghijklmnopqrstuvwxyz0123456789")
+  $dbUsername = "maglane_" + (New-RandomAlnum -length 12 -alphabet "abcdefghijklmnopqrstuvwxyz0123456789")
 }
 
 if ($env:DB_PASSWORD) {
@@ -211,7 +208,7 @@ if ($env:DB_PASSWORD) {
   $dbPassword = New-RandomAlnum -length 40 -alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 }
 
-$dbName = if ($env:DB_NAME) { $env:DB_NAME } else { "magpie" }
+$dbName = if ($env:DB_NAME) { $env:DB_NAME } else { "maglane" }
 
 $dbUsername = $dbUsername.Trim()
 $dbPassword = $dbPassword.Trim()
@@ -224,16 +221,16 @@ if ($dbUsername.Contains("`n") -or $dbUsername.Contains("`r")) { throw "DB_USERN
 if ($dbPassword.Contains("`n") -or $dbPassword.Contains("`r")) { throw "DB_PASSWORD must be a single line." }
 if ($dbName.Contains("`n") -or $dbName.Contains("`r")) { throw "DB_NAME must be a single line." }
 
-$backendImage = $env:MAGPIE_BACKEND_IMAGE
-$frontendImage = $env:MAGPIE_FRONTEND_IMAGE
-$backendTag = if ($env:MAGPIE_BACKEND_TAG) { $env:MAGPIE_BACKEND_TAG } else { $env:MAGPIE_IMAGE_TAG }
-$frontendTag = if ($env:MAGPIE_FRONTEND_TAG) { $env:MAGPIE_FRONTEND_TAG } else { $env:MAGPIE_IMAGE_TAG }
+$backendImage = Get-MaglaneSetting "BACKEND_IMAGE"
+$frontendImage = Get-MaglaneSetting "FRONTEND_IMAGE"
+$backendTag = Get-MaglaneSetting "BACKEND_TAG" (Get-MaglaneSetting "IMAGE_TAG")
+$frontendTag = Get-MaglaneSetting "FRONTEND_TAG" (Get-MaglaneSetting "IMAGE_TAG")
 
 $imageSettings = @{
-  MAGPIE_BACKEND_IMAGE = $backendImage
-  MAGPIE_BACKEND_TAG = $backendTag
-  MAGPIE_FRONTEND_IMAGE = $frontendImage
-  MAGPIE_FRONTEND_TAG = $frontendTag
+  MAGLANE_BACKEND_IMAGE = $backendImage
+  MAGLANE_BACKEND_TAG = $backendTag
+  MAGLANE_FRONTEND_IMAGE = $frontendImage
+  MAGLANE_FRONTEND_TAG = $frontendTag
 }
 foreach ($setting in $imageSettings.GetEnumerator()) {
   if ($setting.Value -and ($setting.Value.Contains("`n") -or $setting.Value.Contains("`r"))) {
@@ -258,16 +255,16 @@ $envLines += "DB_NAME=""$escapedDBName"""
 $envLines += "DB_USERNAME=""$escapedDBUsername"""
 $envLines += "DB_PASSWORD=""$escapedDBPassword"""
 if ($backendImage) {
-  $envLines += "MAGPIE_BACKEND_IMAGE=""$escapedBackendImage"""
+  $envLines += "MAGLANE_BACKEND_IMAGE=""$escapedBackendImage"""
 }
 if ($backendTag) {
-  $envLines += "MAGPIE_BACKEND_TAG=""$escapedBackendTag"""
+  $envLines += "MAGLANE_BACKEND_TAG=""$escapedBackendTag"""
 }
 if ($frontendImage) {
-  $envLines += "MAGPIE_FRONTEND_IMAGE=""$escapedFrontendImage"""
+  $envLines += "MAGLANE_FRONTEND_IMAGE=""$escapedFrontendImage"""
 }
 if ($frontendTag) {
-  $envLines += "MAGPIE_FRONTEND_TAG=""$escapedFrontendTag"""
+  $envLines += "MAGLANE_FRONTEND_TAG=""$escapedFrontendTag"""
 }
 
 $envPath = Join-Path (Get-Location) ".env"
@@ -287,12 +284,12 @@ Invoke-NativeOrThrow -FilePath $composeFile -Arguments @($composeBaseArgs + @("-
 Write-Host "Preparing database..."
 Invoke-NativeOrThrow -FilePath $composeFile -Arguments @($composeBaseArgs + @("-f", "docker-compose.yml", "run", "--rm", "backend", "--migrate-only")) -What "backend database migration"
 
-Write-Host "Starting Magpie..."
+Write-Host "Starting Maglane..."
 Invoke-NativeOrThrow -FilePath $composeFile -Arguments @($composeBaseArgs + @("-f", "docker-compose.yml", "up", "-d")) -What "docker compose up"
 
 $composeDisplay = ((@($composeFile) + $composeBaseArgs) -join " ")
 Write-Host ""
-Write-Host "Magpie is up."
+Write-Host "Maglane is up."
 Write-Host "- UI:  http://localhost:5050"
 Write-Host "- API: http://localhost:5656/api"
 Write-Host ""
