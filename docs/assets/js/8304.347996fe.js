@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkmaglane_docs=self.webpackChunkmaglane_docs||[]).push([["8304"],{6883(e,a,s){s.d(a,{createInfoServices:()=>c.v});var c=s(6744);s(184)}}]);

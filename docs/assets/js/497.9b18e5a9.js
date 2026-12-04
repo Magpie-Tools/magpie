@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkmaglane_docs=self.webpackChunkmaglane_docs||[]).push([["497"],{3192(e,c,a){a.d(c,{createArchitectureServices:()=>s.S});var s=a(4549);a(184)}}]);
