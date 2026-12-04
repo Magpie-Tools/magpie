@@ -3,7 +3,7 @@ import { check, fail } from "k6";
 import { SharedArray } from "k6/data";
 import { Rate } from "k6/metrics";
 
-const DEFAULT_PASSWORD = "MagpiePerfPass!123";
+const DEFAULT_PASSWORD = "MaglanePerfPass!123";
 
 // The generated pool uses the RFC 5737 documentation networks. They are never
 // routed on the public internet, so checking these routes cannot reach a
@@ -122,8 +122,12 @@ export function checkResponse(response, checks) {
   return valid;
 }
 
-export function envBool(name, fallback) {
-  const raw = (__ENV[name] || "").trim().toLowerCase();
+function maglaneSetting(name) {
+  return __ENV[`MAGLANE_${name}`] || __ENV[`MAGPIE_${name}`] || "";
+}
+
+function envBool(value, fallback) {
+  const raw = value.trim().toLowerCase();
   if (!raw) {
     return fallback;
   }
@@ -137,7 +141,7 @@ export function envBool(name, fallback) {
 }
 
 export function resolveAPIBaseURL() {
-  const raw = (__ENV.MAGPIE_BASE_URL || "http://localhost:5656").trim().replace(/\/+$/, "");
+  const raw = (maglaneSetting("BASE_URL") || "http://localhost:5656").trim().replace(/\/+$/, "");
   return `${raw}/api`;
 }
 
@@ -171,14 +175,15 @@ function ensureTokenField(response, payload, contextLabel) {
 }
 
 export function ensureAuthToken() {
-  if (__ENV.MAGPIE_TOKEN && __ENV.MAGPIE_TOKEN.trim() !== "") {
-    return __ENV.MAGPIE_TOKEN.trim();
+  const token = maglaneSetting("TOKEN").trim();
+  if (token) {
+    return token;
   }
 
   const apiBase = resolveAPIBaseURL();
-  const password = __ENV.MAGPIE_USER_PASSWORD || DEFAULT_PASSWORD;
-  const email = __ENV.MAGPIE_USER_EMAIL || `perf_${Date.now()}@magpie.local`;
-  const shouldRegister = envBool("MAGPIE_REGISTER_IF_MISSING", true);
+  const password = maglaneSetting("USER_PASSWORD") || DEFAULT_PASSWORD;
+  const email = maglaneSetting("USER_EMAIL") || `perf_${Date.now()}@maglane.local`;
+  const shouldRegister = envBool(maglaneSetting("REGISTER_IF_MISSING"), true);
 
   const headers = { headers: { "Content-Type": "application/json" } };
   const loginBody = JSON.stringify({ email, password });
@@ -195,7 +200,7 @@ export function ensureAuthToken() {
   if (!shouldRegister) {
     fail(
       `Login failed for ${email} with status ${loginResponse.status}. ` +
-        "Set MAGPIE_TOKEN, fix credentials, or enable MAGPIE_REGISTER_IF_MISSING=true.",
+        "Set MAGLANE_TOKEN, fix credentials, or enable MAGLANE_REGISTER_IF_MISSING=true.",
     );
   }
 
@@ -207,7 +212,7 @@ export function ensureAuthToken() {
 
   fail(
     `Registration failed for ${email}: status=${registerResponse.status} body=${registerResponse.body}. ` +
-      "Set MAGPIE_TOKEN or MAGPIE_USER_EMAIL/MAGPIE_USER_PASSWORD to an existing account. " +
+      "Set MAGLANE_TOKEN or MAGLANE_USER_EMAIL/MAGLANE_USER_PASSWORD to an existing account. " +
       "Production deployments disable public registration.",
   );
 }

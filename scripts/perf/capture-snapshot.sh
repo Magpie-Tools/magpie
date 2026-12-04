@@ -3,8 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-COMPOSE_FILE="${MAGPIE_COMPOSE_FILE:-${REPO_ROOT}/docker-compose.yml}"
-ENV_FILE="${MAGPIE_ENV_FILE:-${REPO_ROOT}/.env}"
+COMPOSE_FILE="${MAGLANE_COMPOSE_FILE:-${MAGPIE_COMPOSE_FILE:-${REPO_ROOT}/docker-compose.yml}}"
+ENV_FILE="${MAGLANE_ENV_FILE:-${MAGPIE_ENV_FILE:-${REPO_ROOT}/.env}}"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "docker is required" >&2
@@ -29,7 +29,7 @@ ensure_service_running() {
     echo "service \"${service}\" is not running for compose file: ${COMPOSE_FILE}" >&2
     echo "env file: ${ENV_FILE}" >&2
     echo "If your stack is in another folder, rerun with:" >&2
-    echo "  MAGPIE_COMPOSE_FILE=/path/to/docker-compose.yml MAGPIE_ENV_FILE=/path/to/.env ./run-gate.sh" >&2
+    echo "  MAGLANE_COMPOSE_FILE=/path/to/docker-compose.yml MAGLANE_ENV_FILE=/path/to/.env ./run-gate.sh" >&2
     exit 1
   fi
 

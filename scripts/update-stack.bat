@@ -1,8 +1,11 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 
 set "SCRIPT_DIR=%~dp0"
-pushd "%SCRIPT_DIR%\.."
+set "INSTALL_DIR=%MAGLANE_INSTALL_DIR%"
+if not defined INSTALL_DIR set "INSTALL_DIR=%MAGPIE_INSTALL_DIR%"
+if not defined INSTALL_DIR set "INSTALL_DIR=%SCRIPT_DIR%\.."
+pushd "%INSTALL_DIR%" || exit /b 1
 
 if not exist ".env" (
   if "%PROXY_ENCRYPTION_KEY%"=="" (
@@ -33,6 +36,12 @@ if not errorlevel 1 (
   )
   set "COMPOSE_EXE=docker-compose"
   set "COMPOSE_ARGS="
+)
+
+set "LEGACY_ARGS="
+if exist "docker-compose.yml" (
+  findstr /r /c:"^[ ]*container_name:[ ]*magpie_backend" "docker-compose.yml" >nul
+  if not errorlevel 1 set "LEGACY_ARGS=-LegacyDefaults"
 )
 
 set "STASHED=0"
@@ -77,8 +86,8 @@ if "%STASHED%"=="1" (
 )
 
 rem Reuse the updater's Compose selection without downloading over the checkout.
-set "MAGPIE_INSTALL_DIR=%CD%"
-powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\update.ps1" -LocalConfig
+set "MAGLANE_INSTALL_DIR=%CD%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\update.ps1" -LocalConfig %LEGACY_ARGS%
 if errorlevel 1 (
   popd
   exit /b 1

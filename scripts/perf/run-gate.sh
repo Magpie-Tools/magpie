@@ -50,14 +50,14 @@ END_SNAPSHOT="${ARTIFACT_DIR}/snapshot.end.env"
 
 # Every suite must use one account: the read suites need the seeded pool, and
 # repeated imports must land in the same workspace.
-if [ -z "${MAGPIE_TOKEN:-}" ] && [ -z "${MAGPIE_USER_EMAIL:-}" ]; then
-  MAGPIE_USER_EMAIL="perf-gate-$(date -u +%Y%m%d%H%M%S)-$$@magpie.local"
-  MAGPIE_USER_PASSWORD="Pg1-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-  export MAGPIE_USER_EMAIL MAGPIE_USER_PASSWORD
+if [ -z "${MAGLANE_TOKEN:-${MAGPIE_TOKEN:-}}" ] && [ -z "${MAGLANE_USER_EMAIL:-${MAGPIE_USER_EMAIL:-}}" ]; then
+  MAGLANE_USER_EMAIL="perf-gate-$(date -u +%Y%m%d%H%M%S)-$$@maglane.local"
+  MAGLANE_USER_PASSWORD="Pg1-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  export MAGLANE_USER_EMAIL MAGLANE_USER_PASSWORD
   ACCOUNT_FILE="${ARTIFACT_DIR}/perf-account.env"
-  (umask 077 && printf 'MAGPIE_USER_EMAIL=%s\nMAGPIE_USER_PASSWORD=%s\n' \
-    "${MAGPIE_USER_EMAIL}" "${MAGPIE_USER_PASSWORD}" >"${ACCOUNT_FILE}")
-  echo "Using new test account ${MAGPIE_USER_EMAIL}; credentials saved to ${ACCOUNT_FILE}."
+  (umask 077 && printf 'MAGLANE_USER_EMAIL=%s\nMAGLANE_USER_PASSWORD=%s\n' \
+    "${MAGLANE_USER_EMAIL}" "${MAGLANE_USER_PASSWORD}" >"${ACCOUNT_FILE}")
+  echo "Using new test account ${MAGLANE_USER_EMAIL}; credentials saved to ${ACCOUNT_FILE}."
 fi
 
 # Seed before the start snapshot so the pool's routes are part of the baseline.

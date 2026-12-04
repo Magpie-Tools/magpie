@@ -10,18 +10,18 @@ This folder provides a runnable validation harness for million-scale readiness:
 ## Backend toolchain and dependency checks
 
 Backend source builds use Go `1.27.4`. Before releasing a toolchain or
-dependency upgrade, run these checks from the sibling `magpie-backend`
+dependency upgrade, run these checks from the sibling `maglane-backend`
 repository:
 
 ```bash
 go test ./... -count=1
 go test -race ./... -count=1
 go vet ./...
-go build ./cmd/magpie
+go build ./cmd/maglane
 go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 ```
 
-Set `MAGPIE_TEST_POSTGRES_DSN` to an isolated PostgreSQL test database to include
+Set `MAGLANE_TEST_POSTGRES_DSN` to an isolated PostgreSQL test database to include
 the storage, migration, ingestion, and operation-budget checks. Backend CI
 provides that database automatically.
 
@@ -29,20 +29,20 @@ The backend also has benchmarks for current plaintext queue decoding, real
 Redis dequeue/requeue cycles with one worker and concurrent workers, and HTTP
 checks with normal and oversized judge responses. The concurrent queue case
 uses 32 workers when `GOMAXPROCS=4`. Use a separate Redis instance and an empty
-database for queue benchmarks. From the `magpie` repository root, for example:
+database for queue benchmarks. From the `maglane` repository root, for example:
 
 ```bash
-docker run --rm -d --name magpie-bench-redis \
+docker run --rm -d --name maglane-bench-redis \
   -p 127.0.0.1:16379:6379 redis:7-alpine \
   redis-server --save '' --appendonly no
 
-cd ../magpie-backend
+cd ../maglane-backend
 REDIS_URL=redis://127.0.0.1:16379 \
-MAGPIE_BENCH_REDIS_URL=redis://127.0.0.1:16379/15 \
+MAGLANE_BENCH_REDIS_URL=redis://127.0.0.1:16379/15 \
 GOMAXPROCS=4 go test -p 1 ./internal/jobs/queue/proxy ./internal/jobs/checker \
   -run '^$' -bench '^Benchmark' -benchmem -benchtime=1s -count=5
 
-docker stop magpie-bench-redis
+docker stop maglane-bench-redis
 ```
 
 Compare the old and proposed versions on the same host with the same workload.
@@ -76,9 +76,9 @@ configured shards, and cancellation during statistics acknowledgement. Stream
 workers leave unacknowledged events pending on shutdown, and recovery applies
 each committed event once through the ledger. The in-memory fallback makes one
 final persistence attempt bounded by the 30-second database timeout.
-Set `MAGPIE_TEST_REDIS_URL` to a disposable Redis database to run recovery
+Set `MAGLANE_TEST_REDIS_URL` to a disposable Redis database to run recovery
 against real Redis. Without it, recovery tests use miniredis.
-Set `MAGPIE_TEST_QUEUE_REDIS_URL` to a separate empty disposable Redis database
+Set `MAGLANE_TEST_QUEUE_REDIS_URL` to a separate empty disposable Redis database
 to run queue races against real Redis. The queue fixture flushes that database.
 The recovery suite includes cancellation and replay of a 5,001-event batch when
 both real Redis and PostgreSQL are configured. Unset `REDIS_URL` and `redisUrl`
@@ -90,10 +90,10 @@ leases with both plaintext and encrypted compatibility payloads.
 `BenchmarkProxyQueueLegacyRekey` measures the compatibility cycle with distinct
 old aliases and eight existing owners per current route. The alias adds a
 ninth owner, exercising the atomic payload merge. Use the same empty
-`MAGPIE_BENCH_REDIS_URL` fixture as the normal cycle benchmark and compare it
+`MAGLANE_BENCH_REDIS_URL` fixture as the normal cycle benchmark and compare it
 separately from steady-state plaintext throughput.
 
-With `MAGPIE_TEST_POSTGRES_DSN` set, scaling regressions also exercise a
+With `MAGLANE_TEST_POSTGRES_DSN` set, scaling regressions also exercise a
 65,536-route rotator pool, one million managed routes during usage writes,
 200,000 unrelated history rows during uptime selection, and coalesced source
 health updates for a 10,000-route source. The usage test logs component timings
@@ -108,8 +108,8 @@ Compose forwards `PROXY_REPUTATION_REFRESH_WORKERS`,
 `PROXY_REPUTATION_REFRESH_BATCH_SIZE`, and
 `PROXY_REPUTATION_REFRESH_INTERVAL_SECONDS`. Workers drain persisted work
 continuously, and idle or failed workers wait for the configured interval.
-Monitor `magpie_proxy_reputation_refresh_pending` and
-`magpie_proxy_reputation_refresh_oldest_age_seconds`. Source counts coalesce
+Monitor `maglane_proxy_reputation_refresh_pending` and
+`maglane_proxy_reputation_refresh_oldest_age_seconds`. Source counts coalesce
 in a separate loop controlled by `SCRAPE_SOURCE_STATS_REFRESH_INTERVAL_SECONDS`
 and `SCRAPE_SOURCE_STATS_REFRESH_BATCH_SIZE`.
 
@@ -120,11 +120,11 @@ Validate delete-all separately from checker throughput. Bulk deletion processes
 counts and health once after the committed batches. The final orphan lookup is
 also batched. No schema or configuration change is required for this correction.
 
-From `magpie-backend`, with an isolated PostgreSQL test database:
+From `maglane-backend`, with an isolated PostgreSQL test database:
 
 ```sh
-MAGPIE_TEST_POSTGRES_DSN='host=127.0.0.1 port=55437 user=checker_test password=checker_test dbname=checker_test sslmode=disable' \
-MAGPIE_TEST_BULK_DELETE_ROUTES=70000 \
+MAGLANE_TEST_POSTGRES_DSN='host=127.0.0.1 port=55437 user=checker_test password=checker_test dbname=checker_test sslmode=disable' \
+MAGLANE_TEST_BULK_DELETE_ROUTES=70000 \
   go test ./internal/database -run '^TestBulkProxyDeletion' -count=1 -v -timeout=10m
 ```
 
@@ -149,15 +149,15 @@ The backend's `docs/performance/tag-checker-settings.md` records snapshot
 lookup, million-assignment retained memory, stream serialization, SQL budgets,
 and PostgreSQL throughput at one and eight workspaces. The eight-workspace
 sample has a substantial persistence cost, so run the load and soak gate with
-the sharing level expected in production. From `magpie-backend`:
+the sharing level expected in production. From `maglane-backend`:
 
 ```sh
 go test ./internal/checkerconfig -run '^$' -bench '^Benchmark' -benchmem -count=3
-# Set MAGPIE_TEST_POSTGRES_DSN to an isolated test database first.
+# Set MAGLANE_TEST_POSTGRES_DSN to an isolated test database first.
 go test ./internal/database -run '^TestCheckerEvidencePersistenceOperationBudgetPostgres$' -count=1 -v
-MAGPIE_TEST_CHECKER_SCALE_ROUTES=1000000 \
+MAGLANE_TEST_CHECKER_SCALE_ROUTES=1000000 \
   go test ./internal/database -run '^TestCheckerRefreshScalePostgres$' -count=1 -v -timeout=20m
-MAGPIE_TEST_CHECKER_SCALE_ROUTES=1000000 \
+MAGLANE_TEST_CHECKER_SCALE_ROUTES=1000000 \
   go test ./internal/dashboard -run '^TestRecentChecksEvidenceLookupsAreBoundedPostgres$' -count=1 -v -timeout=20m
 ```
 
@@ -179,7 +179,7 @@ arrive, which also affects TCP rotator pools immediately after the upgrade.
 
 ## Prerequisites
 
-- running Magpie stack (`docker compose up -d`)
+- running Maglane stack (`docker compose up -d`)
 - `k6`
 - `docker` with compose support
 
@@ -188,10 +188,10 @@ arrive, which also affects TCP rotator pools immediately after the upgrade.
 All suites in one gate run use the same account, so the read suites see the
 seeded pool and repeated imports land in the same workspace. Supply one of:
 
-- `MAGPIE_TOKEN` (recommended for CI and required where public registration is
+- `MAGLANE_TOKEN` (recommended for CI and required where public registration is
   disabled, which includes the production Compose file)
-- `MAGPIE_USER_EMAIL` + `MAGPIE_USER_PASSWORD`; the first suite registers the
-  account when it does not exist and `MAGPIE_REGISTER_IF_MISSING=true` (default)
+- `MAGLANE_USER_EMAIL` + `MAGLANE_USER_PASSWORD`; the first suite registers the
+  account when it does not exist and `MAGLANE_REGISTER_IF_MISSING=true` (default)
 
 With neither, `run-gate.sh` registers a new account with a random password and
 saves its credentials to `perf-account.env` (mode `0600`) in the artifact
@@ -200,9 +200,9 @@ empty account each time.
 
 Optional:
 
-- `MAGPIE_BASE_URL` (default `http://localhost:5656`)
-- `MAGPIE_COMPOSE_FILE` (default `<repo>/docker-compose.yml`)
-- `MAGPIE_ENV_FILE` (default `<repo>/.env`)
+- `MAGLANE_BASE_URL` (default `http://localhost:5656`)
+- `MAGLANE_COMPOSE_FILE` (default `<repo>/docker-compose.yml`)
+- `MAGLANE_ENV_FILE` (default `<repo>/.env`)
 
 ## Workload scripts
 
@@ -222,7 +222,7 @@ Optional:
   - default duration: `2h`
 
 The dashboard query in `read-path.js` is a copy of `DASHBOARD_QUERY` in
-`magpie-frontend/src/app/services/graphql.service.ts`. Update both together.
+`maglane-frontend/src/app/services/graphql.service.ts`. Update both together.
 
 ### Proxy pool
 
@@ -273,7 +273,7 @@ python3 -m unittest discover -s scripts/tests -p test_perf_gate.py -v
 ```
 
 Distribution CI installs k6 `2.3.0` and runs this regression with the tooling
-suite. Set `MAGPIE_TEST_PERF_ARTIFACT_DIR` to retain fixture command logs and
+suite. Set `MAGLANE_TEST_PERF_ARTIFACT_DIR` to retain fixture command logs and
 summaries while investigating a failure.
 
 ## Quick run
@@ -296,11 +296,11 @@ For an extended release soak:
 PERF_SOAK_DURATION=72h ./run-gate.sh
 ```
 
-If your running stack is in another directory (for example installer-created `~/magpie`), point the scripts to that Compose/env pair:
+If your running stack is in another directory (for example installer-created `~/maglane`), point the scripts to that Compose/env pair:
 
 ```bash
-MAGPIE_COMPOSE_FILE=~/magpie/docker-compose.yml \
-MAGPIE_ENV_FILE=~/magpie/.env \
+MAGLANE_COMPOSE_FILE=~/maglane/docker-compose.yml \
+MAGLANE_ENV_FILE=~/maglane/.env \
 ./run-gate.sh
 ```
 
@@ -358,14 +358,14 @@ If you run backend with `go run` and only keep Postgres/Redis in compose, captur
 
 ```bash
 # terminal 1
-cd ../magpie-backend
-go run ./cmd/magpie 2>&1 | tee /tmp/magpie-backend.log
+cd ../maglane-backend
+go run ./cmd/maglane 2>&1 | tee /tmp/maglane-backend.log
 ```
 
 ```bash
 # terminal 2
 cd scripts/perf
-PERF_BACKEND_LOG_FILE=/tmp/magpie-backend.log ./run-gate.sh
+PERF_BACKEND_LOG_FILE=/tmp/maglane-backend.log ./run-gate.sh
 ```
 
 The artifact directory contains start/end snapshots and JSON summaries from the
