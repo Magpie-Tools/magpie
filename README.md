@@ -20,8 +20,9 @@
     <img src="https://img.shields.io/badge/Docs-maglane.io%2Fdocs-1f2937?style=flat-square&logo=gitbook&logoColor=white" alt="docs">
   </a>
   <br>
-  <img src="https://img.shields.io/docker/pulls/maglane/frontend?style=flat-square&logo=docker&label=frontend%20pulls" alt="docker frontend pulls">
-  <img src="https://img.shields.io/docker/pulls/maglane/backend?style=flat-square&logo=docker&label=backend%20pulls" alt="docker backend pulls">
+  <a href="https://hub.docker.com/r/maglane/backend">
+    <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmaglane-io%2Fmaglane%2Fbadges%2Fdocker-pulls.json&style=flat-square&logo=docker" alt="docker pulls" title="Backend image pulls, including kuuchen/magpie-backend from before the rename">
+  </a>
 </div>
 
 ---

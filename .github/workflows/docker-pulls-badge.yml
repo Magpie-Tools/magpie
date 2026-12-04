@@ -1,0 +1,44 @@
+name: Docker pulls badge
+
+# Refreshes the README's Docker pulls badge. The badge file lives on the
+# `badges` branch, not on gh-pages, because website deploys replace gh-pages.
+# The branch only gets a commit when the shown number changes.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: docker-pulls-badge
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check out the badges branch
+        run: |
+          if git ls-remote --exit-code --heads origin badges >/dev/null; then
+            git fetch --depth=1 origin badges
+            git worktree add --detach badges-branch FETCH_HEAD
+          else
+            git worktree add --orphan -b badges badges-branch
+          fi
+      - run: python3 scripts/docker-pulls-badge.py badges-branch/docker-pulls.json
+      - name: Commit the badge if it changed
+        working-directory: badges-branch
+        run: |
+          git add docker-pulls.json
+          if git diff --cached --quiet; then
+            echo "Badge unchanged."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Update the Docker pulls badge"
+          git push origin HEAD:refs/heads/badges
