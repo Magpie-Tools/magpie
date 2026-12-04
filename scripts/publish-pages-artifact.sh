@@ -5,7 +5,7 @@ usage() {
   echo "Usage: $0 SOURCE_DIR {root|docs|installers} COMMIT_MESSAGE" >&2
 }
 
-# Served from the site root, e.g. https://magpie.tools/install.sh. The website
+# Served from the site root, e.g. https://maglane.io/install.sh. The website
 # deploy replaces the root, so these files are carried over between deploys.
 installer_files=(install.sh install.ps1 update.sh update.ps1)
 
@@ -26,11 +26,11 @@ fi
 source_dir="$(cd "${source_input}" && pwd)"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 distribution_repo="$(git -C "${script_dir}/.." rev-parse --show-toplevel)"
-remote="${MAGPIE_PAGES_REMOTE:-origin}"
-branch="${MAGPIE_PAGES_BRANCH:-gh-pages}"
-push_changes="${MAGPIE_DEPLOY_PUSH:-1}"
-dry_run="${MAGPIE_DEPLOY_DRY_RUN:-0}"
-worktree="${MAGPIE_PAGES_WORKTREE:-$(dirname "${distribution_repo}")/.magpie-gh-pages-worktree}"
+remote="${MAGLANE_PAGES_REMOTE:-${MAGPIE_PAGES_REMOTE:-origin}}"
+branch="${MAGLANE_PAGES_BRANCH:-${MAGPIE_PAGES_BRANCH:-gh-pages}}"
+push_changes="${MAGLANE_DEPLOY_PUSH:-${MAGPIE_DEPLOY_PUSH:-1}}"
+dry_run="${MAGLANE_DEPLOY_DRY_RUN:-${MAGPIE_DEPLOY_DRY_RUN:-0}}"
+worktree="${MAGLANE_PAGES_WORKTREE:-${MAGPIE_PAGES_WORKTREE:-$(dirname "${distribution_repo}")/.maglane-gh-pages-worktree}}"
 
 case "${target}" in
   root|docs|installers) ;;
@@ -43,7 +43,7 @@ esac
 case "${push_changes}" in
   0|1) ;;
   *)
-    echo "MAGPIE_DEPLOY_PUSH must be 0 or 1." >&2
+    echo "MAGLANE_DEPLOY_PUSH must be 0 or 1." >&2
     exit 2
     ;;
 esac
@@ -51,7 +51,7 @@ esac
 case "${dry_run}" in
   0|1) ;;
   *)
-    echo "MAGPIE_DEPLOY_DRY_RUN must be 0 or 1." >&2
+    echo "MAGLANE_DEPLOY_DRY_RUN must be 0 or 1." >&2
     exit 2
     ;;
 esac

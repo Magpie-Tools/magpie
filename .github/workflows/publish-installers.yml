@@ -1,6 +1,6 @@
 name: Publish installers
 
-# Serves the install and update scripts from https://magpie.tools/ so the
+# Serves the install and update scripts from https://maglane.io/ so the
 # one-command install stays short. The copies on gh-pages are refreshed
 # whenever the scripts change on master.
 

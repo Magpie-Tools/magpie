@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_OWNER="${MAGPIE_REPO_OWNER:-Magpie-Tools}"
-REPO_NAME="${MAGPIE_REPO_NAME:-magpie}"
-REPO_REF="${MAGPIE_REPO_REF:-master}"
+REPO_OWNER="${MAGLANE_REPO_OWNER:-${MAGPIE_REPO_OWNER:-maglane-io}}"
+REPO_NAME="${MAGLANE_REPO_NAME:-${MAGPIE_REPO_NAME:-maglane}}"
+REPO_REF="${MAGLANE_REPO_REF:-${MAGPIE_REPO_REF:-master}}"
 if [[ "${REPO_REF}" == refs/* ]]; then
   REPO_REF_PATH="${REPO_REF}"
 else
   REPO_REF_PATH="refs/heads/${REPO_REF}"
 fi
 
-INSTALL_DIR="${MAGPIE_INSTALL_DIR:-magpie}"
-COMPOSE_URL="${MAGPIE_COMPOSE_URL:-https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF_PATH}/docker-compose.yml}"
-ENV_EXAMPLE_URL="${MAGPIE_ENV_EXAMPLE_URL:-https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF_PATH}/.env.example}"
-PRODUCTION_COMPOSE_URL="${MAGPIE_PRODUCTION_COMPOSE_URL:-https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF_PATH}/docker-compose.production.yml}"
+INSTALL_DIR="${MAGLANE_INSTALL_DIR:-${MAGPIE_INSTALL_DIR:-maglane}}"
+COMPOSE_URL="${MAGLANE_COMPOSE_URL:-${MAGPIE_COMPOSE_URL:-https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF_PATH}/docker-compose.yml}}"
+ENV_EXAMPLE_URL="${MAGLANE_ENV_EXAMPLE_URL:-${MAGPIE_ENV_EXAMPLE_URL:-https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF_PATH}/.env.example}}"
+PRODUCTION_COMPOSE_URL="${MAGLANE_PRODUCTION_COMPOSE_URL:-${MAGPIE_PRODUCTION_COMPOSE_URL:-https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF_PATH}/docker-compose.production.yml}}"
 
 if [[ -z "${INSTALL_DIR}" || "${INSTALL_DIR}" == "/" ]]; then
-  echo "MAGPIE_INSTALL_DIR must not be empty or '/'." >&2
+  echo "MAGLANE_INSTALL_DIR must not be empty or '/'." >&2
   exit 1
 fi
 
@@ -86,9 +86,9 @@ else
   exit 1
 fi
 
-if [ -e "${INSTALL_DIR}" ] && [ "${MAGPIE_FORCE:-0}" != "1" ]; then
+if [ -e "${INSTALL_DIR}" ] && [ "${MAGLANE_FORCE:-${MAGPIE_FORCE:-0}}" != "1" ]; then
   echo "Refusing to install into existing path: ${INSTALL_DIR}" >&2
-  echo "Delete it or re-run with MAGPIE_FORCE=1." >&2
+  echo "Delete it or re-run with MAGLANE_FORCE=1." >&2
   exit 1
 fi
 
@@ -200,7 +200,7 @@ fi
 if [ -n "${DB_USERNAME:-}" ]; then
   db_username="${DB_USERNAME}"
 else
-  db_username="magpie_$(generate_random_hex 6)"
+  db_username="maglane_$(generate_random_hex 6)"
 fi
 
 if [ -n "${DB_PASSWORD:-}" ]; then
@@ -209,7 +209,7 @@ else
   db_password="$(generate_random_hex 20)"
 fi
 
-db_name="${DB_NAME:-magpie}"
+db_name="${DB_NAME:-maglane}"
 
 if [[ -z "${db_username}" ]]; then
   echo "DB_USERNAME cannot be empty." >&2
@@ -236,14 +236,14 @@ if [[ "${db_name}" == *$'\n'* || "${db_name}" == *$'\r'* ]]; then
   exit 1
 fi
 
-backend_image="${MAGPIE_BACKEND_IMAGE:-}"
-frontend_image="${MAGPIE_FRONTEND_IMAGE:-}"
-backend_tag="${MAGPIE_BACKEND_TAG:-${MAGPIE_IMAGE_TAG:-}}"
-frontend_tag="${MAGPIE_FRONTEND_TAG:-${MAGPIE_IMAGE_TAG:-}}"
+backend_image="${MAGLANE_BACKEND_IMAGE:-${MAGPIE_BACKEND_IMAGE:-}}"
+frontend_image="${MAGLANE_FRONTEND_IMAGE:-${MAGPIE_FRONTEND_IMAGE:-}}"
+backend_tag="${MAGLANE_BACKEND_TAG:-${MAGPIE_BACKEND_TAG:-${MAGLANE_IMAGE_TAG:-${MAGPIE_IMAGE_TAG:-}}}}"
+frontend_tag="${MAGLANE_FRONTEND_TAG:-${MAGPIE_FRONTEND_TAG:-${MAGLANE_IMAGE_TAG:-${MAGPIE_IMAGE_TAG:-}}}}"
 
 for image_setting in "${backend_image}" "${frontend_image}" "${backend_tag}" "${frontend_tag}"; do
   if [[ "${image_setting}" == *$'\n'* || "${image_setting}" == *$'\r'* ]]; then
-    echo "Magpie image names and tags must be single-line values." >&2
+    echo "Maglane image names and tags must be single-line values." >&2
     exit 1
   fi
 done
@@ -275,16 +275,16 @@ umask 077
   printf "DB_USERNAME=\"%s\"\n" "${escaped_db_username}"
   printf "DB_PASSWORD=\"%s\"\n" "${escaped_db_password}"
   if [ -n "${backend_image}" ]; then
-    printf "MAGPIE_BACKEND_IMAGE=\"%s\"\n" "${escaped_backend_image}"
+    printf "MAGLANE_BACKEND_IMAGE=\"%s\"\n" "${escaped_backend_image}"
   fi
   if [ -n "${backend_tag}" ]; then
-    printf "MAGPIE_BACKEND_TAG=\"%s\"\n" "${escaped_backend_tag}"
+    printf "MAGLANE_BACKEND_TAG=\"%s\"\n" "${escaped_backend_tag}"
   fi
   if [ -n "${frontend_image}" ]; then
-    printf "MAGPIE_FRONTEND_IMAGE=\"%s\"\n" "${escaped_frontend_image}"
+    printf "MAGLANE_FRONTEND_IMAGE=\"%s\"\n" "${escaped_frontend_image}"
   fi
   if [ -n "${frontend_tag}" ]; then
-    printf "MAGPIE_FRONTEND_TAG=\"%s\"\n" "${escaped_frontend_tag}"
+    printf "MAGLANE_FRONTEND_TAG=\"%s\"\n" "${escaped_frontend_tag}"
   fi
 } > .env
 
@@ -294,13 +294,13 @@ echo "Pulling images..."
 echo "Preparing database..."
 "${compose_cmd[@]}" -f docker-compose.yml run --rm backend --migrate-only
 
-echo "Starting Magpie..."
+echo "Starting Maglane..."
 "${compose_cmd[@]}" -f docker-compose.yml up -d
 
 compose_display="${compose_cmd[*]}"
 cat <<EOF
 
-Magpie is up.
+Maglane is up.
 - UI:  http://localhost:5050
 - API: http://localhost:5656/api
 

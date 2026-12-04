@@ -2,10 +2,10 @@
 set -euo pipefail
 
 distribution_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-backend_dir="${MAGPIE_BACKEND_REPO:-$distribution_dir/../magpie-backend}"
+backend_dir="${MAGLANE_BACKEND_REPO:-${MAGPIE_BACKEND_REPO:-$distribution_dir/../maglane-backend}}"
 
 if [[ ! -f "$backend_dir/go.mod" ]]; then
-  echo "Clone magpie-backend next to magpie or set MAGPIE_BACKEND_REPO." >&2
+  echo "Clone maglane-backend next to maglane or set MAGLANE_BACKEND_REPO." >&2
   exit 1
 fi
 

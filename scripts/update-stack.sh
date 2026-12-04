@@ -4,7 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-cd "${REPO_ROOT}"
+cd "${MAGLANE_INSTALL_DIR:-${MAGPIE_INSTALL_DIR:-${REPO_ROOT}}}"
+install_dir="$(pwd -P)"
 
 if docker compose version >/dev/null 2>&1; then
   compose_cmd=(docker compose)
@@ -19,6 +20,11 @@ if [ ! -f .env ] && [ -z "${PROXY_ENCRYPTION_KEY:-}" ]; then
   echo "Missing .env (required for PROXY_ENCRYPTION_KEY)." >&2
   echo "Create it from .env.example (or export PROXY_ENCRYPTION_KEY) and rerun." >&2
   exit 1
+fi
+
+update_args=(--local-config)
+if [ -f docker-compose.yml ] && grep -Eq '^[[:space:]]*container_name:[[:space:]]*magpie_backend([[:space:]]|$)' docker-compose.yml; then
+  update_args+=(--legacy-defaults)
 fi
 
 stash_applied=0
@@ -54,6 +60,6 @@ if [ "$stash_applied" -eq 1 ]; then
 fi
 
 # Use the same Compose selection and migration path as installer deployments.
-MAGPIE_INSTALL_DIR="${REPO_ROOT}" bash "${SCRIPT_DIR}/update.sh" --local-config
+MAGLANE_INSTALL_DIR="${install_dir}" bash scripts/update.sh "${update_args[@]}"
 
 echo "Done. Frontend is available at http://localhost:5050 and backend API at http://localhost:5656/api"

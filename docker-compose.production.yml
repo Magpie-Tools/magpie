@@ -5,7 +5,7 @@ services:
       - -production
       - -rod=bin=/usr/lib/chromium/chromium
     environment:
-      - MAGPIE_ENV=production
+      - MAGLANE_ENV=production
       - STRICT_SECRET_VALIDATION=true
       - ALLOW_INSECURE_REGISTRATION_DEFAULTS=false
       - DISABLE_PUBLIC_REGISTRATION=true

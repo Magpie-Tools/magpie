@@ -1,39 +1,43 @@
-param([switch]$LocalConfig)
+param([switch]$LocalConfig, [switch]$LegacyDefaults)
 
 $ErrorActionPreference = "Stop"
 
-$repoOwner = if ($env:MAGPIE_REPO_OWNER) { $env:MAGPIE_REPO_OWNER } else { "Magpie-Tools" }
-$repoName  = if ($env:MAGPIE_REPO_NAME)  { $env:MAGPIE_REPO_NAME }  else { "magpie" }
-$repoRef   = if ($env:MAGPIE_REPO_REF)   { $env:MAGPIE_REPO_REF }   else { "master" }
+function Get-MaglaneSetting([string]$name, [string]$default = "") {
+  $value = [Environment]::GetEnvironmentVariable("MAGLANE_$name")
+  if (-not $value) {
+    $value = [Environment]::GetEnvironmentVariable("MAGPIE_$name")
+  }
+  if ($value) { return $value }
+  return $default
+}
+
+$repoOwner = Get-MaglaneSetting "REPO_OWNER" "maglane-io"
+$repoName  = Get-MaglaneSetting "REPO_NAME" "maglane"
+$repoRef   = Get-MaglaneSetting "REPO_REF" "master"
 $repoRefPath = if ($repoRef -like "refs/*") { $repoRef } else { "refs/heads/$repoRef" }
 
-$installDir = if ($env:MAGPIE_INSTALL_DIR) { $env:MAGPIE_INSTALL_DIR } else { "magpie" }
+$installDir = Get-MaglaneSetting "INSTALL_DIR"
+if (-not $installDir) {
+  $installDir = "maglane"
+  if (-not (Test-Path -LiteralPath "maglane" -PathType Container) -and
+      (Test-Path -LiteralPath "magpie" -PathType Container)) {
+    $installDir = "magpie"
+  }
+}
 
 if ([string]::IsNullOrWhiteSpace($installDir) -or $installDir -eq "\") {
-  throw "MAGPIE_INSTALL_DIR must not be empty or '\'."
+  throw "MAGLANE_INSTALL_DIR must not be empty or '\'."
 }
 
-if (-not (Test-Path -LiteralPath $installDir)) {
-  throw "Install directory not found: $installDir. Run the installer first or set MAGPIE_INSTALL_DIR."
+if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
+  throw "Install directory not found: $installDir. Run the installer first or set MAGLANE_INSTALL_DIR."
 }
 
-$composeUrl = if ($env:MAGPIE_COMPOSE_URL) {
-  $env:MAGPIE_COMPOSE_URL
-} else {
-  "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.yml"
-}
+$composeUrl = Get-MaglaneSetting "COMPOSE_URL" "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.yml"
 
-$envExampleUrl = if ($env:MAGPIE_ENV_EXAMPLE_URL) {
-  $env:MAGPIE_ENV_EXAMPLE_URL
-} else {
-  "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/.env.example"
-}
+$envExampleUrl = Get-MaglaneSetting "ENV_EXAMPLE_URL" "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/.env.example"
 
-$productionComposeUrl = if ($env:MAGPIE_PRODUCTION_COMPOSE_URL) {
-  $env:MAGPIE_PRODUCTION_COMPOSE_URL
-} else {
-  "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.production.yml"
-}
+$productionComposeUrl = Get-MaglaneSetting "PRODUCTION_COMPOSE_URL" "https://raw.githubusercontent.com/$repoOwner/$repoName/$repoRefPath/docker-compose.production.yml"
 
 function Test-Command([string]$name) {
   return $null -ne (Get-Command $name -ErrorAction SilentlyContinue)
@@ -117,11 +121,29 @@ if ((Invoke-NativeCommand -FilePath "docker" -Arguments @("info") -Quiet) -ne 0)
 Set-Location -LiteralPath $installDir
 
 $requiredSecrets = @("PROXY_ENCRYPTION_KEY")
+$envPath = Join-Path (Get-Location).ProviderPath ".env"
+$envContent = ""
+if (Test-Path -LiteralPath $envPath) {
+  $envContent = [IO.File]::ReadAllText($envPath)
+}
 
-if (Test-Path -LiteralPath ".env") {
-  $envContent = Get-Content -LiteralPath ".env" -Raw
+function Test-DotenvKey([string]$key) {
+  return $envContent -cmatch "(?m)^[ \t]*(?:export[ \t]+)?$key[ \t]*(?:[:=#]|\r?$)"
+}
+
+function Get-DotenvValue([string]$key) {
+  $settings = [regex]::Matches($envContent, "(?m)^[ \t]*(?:export[ \t]+)?$key[ \t]*(?:[:=][ \t]*(?<value>[^\r\n]*))?(?=#|\r?$)")
+  if ($settings.Count -eq 0) { return "" }
+  $value = $settings[$settings.Count - 1].Groups["value"].Value
+  if ($value -match '^"(?<quoted>[^"]*)"|^''(?<quoted>[^'']*)''') {
+    return $Matches["quoted"]
+  }
+  return ($value -replace '[ \t]+#.*$', '').TrimEnd()
+}
+
+if (Test-Path -LiteralPath $envPath) {
   foreach ($secretName in $requiredSecrets) {
-    $hasSecretInDotenv = $envContent -match "(?m)^$secretName="
+    $hasSecretInDotenv = Test-DotenvKey $secretName
     $hasSecretInProcess = -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($secretName))
     if (-not $hasSecretInDotenv -and -not $hasSecretInProcess) {
       throw "Missing $secretName in $installDir\\.env. Add $secretName to .env or set it in your environment and rerun."
@@ -151,6 +173,13 @@ function Download-File([string]$url, [string]$dest) {
 # Discover through Docker rather than the project inferred from the base file.
 # An overlay's name:, -p or COMPOSE_PROJECT_NAME may have selected another name.
 $installPath = (Get-Location).ProviderPath
+# Check the old base file before refreshing it, including stacks whose
+# containers have been removed.
+if ((Split-Path -Leaf $installPath) -eq "magpie" -or
+    ((Test-Path -LiteralPath "docker-compose.yml" -PathType Leaf) -and
+     (Select-String -LiteralPath "docker-compose.yml" -Pattern '^\s*container_name:\s*magpie_backend(\s|$)' -Quiet))) {
+  $LegacyDefaults = $true
+}
 $pathComparison = if ([IO.Path]::DirectorySeparatorChar -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 $backendIds = @(& docker ps -a -q --filter "label=com.docker.compose.service=backend")
 if ($LASTEXITCODE -ne 0) {
@@ -161,12 +190,12 @@ $selectedProject = $null
 $selectedDirectory = $null
 foreach ($backendId in $backendIds) {
   # A quote-free template also works with Windows PowerShell's native argument
-  # passing. Read only labels rather than inspecting secret environment values.
-  $labelsJson = (& docker inspect --format '{{json .Config.Labels}}' $backendId | Out-String).Trim()
+  # passing. Read the labels and container name without reading its environment.
+  $metadata = @(& docker inspect --format '{{json .Config.Labels}}{{println}}{{.Name}}' $backendId)
   if ($LASTEXITCODE -ne 0) {
     throw "Cannot inspect the existing backend. Update aborted."
   }
-  $labels = $labelsJson | ConvertFrom-Json
+  $labels = $metadata[0] | ConvertFrom-Json
   if ($labels.'com.docker.compose.oneoff' -eq 'True') { continue }
   $files = $labels.'com.docker.compose.project.config_files'
   $project = $labels.'com.docker.compose.project'
@@ -188,6 +217,9 @@ foreach ($backendId in $backendIds) {
   $selectedFiles = $files
   $selectedProject = $project
   $selectedDirectory = $directory
+  if ($metadata[1] -eq "/magpie_backend") {
+    $LegacyDefaults = $true
+  }
 }
 $composeFileArgs = @()
 if ($null -ne $selectedFiles) {
@@ -201,6 +233,37 @@ if ($null -ne $selectedFiles) {
   Write-Host "Preserving Compose project $selectedProject and files: $selectedFiles"
 }
 $composeUpdateArgs = @($composeBaseArgs + $composeFileArgs)
+
+if ($LegacyDefaults) {
+  $pins = @()
+  if (-not (Test-DotenvKey "DB_NAME")) {
+    $pins += "DB_NAME=magpie"
+  }
+  if (-not (Test-DotenvKey "DB_USERNAME")) {
+    $pins += "DB_USERNAME=magpie_user"
+  }
+  if ((Get-DotenvValue "REDIS_MODE") -eq "sentinel" -and -not (Test-DotenvKey "REDIS_MASTER_NAME")) {
+    $pins += "REDIS_MASTER_NAME=magpie-master"
+  }
+  if ($pins.Count -gt 0) {
+    $newline = if ($envContent.Contains("`r`n")) { "`r`n" } elseif ($envContent.Contains("`n")) { "`n" } else { [Environment]::NewLine }
+    $prefix = if ($envContent -and -not $envContent.EndsWith("`n")) { $newline } else { "" }
+    [IO.File]::AppendAllText($envPath, $prefix + ($pins -join $newline) + $newline)
+    foreach ($pin in $pins) {
+      Write-Host "Added $pin to .env to preserve the existing deployment."
+    }
+  }
+}
+
+function Warn-LegacyImage([string]$oldKey, [string]$oldImage, [string]$newKey, [string]$newImage) {
+  if ((Get-DotenvValue $oldKey) -ceq $oldImage -and -not [Environment]::GetEnvironmentVariable($newKey) -and
+      -not (Get-DotenvValue $newKey)) {
+    Write-Warning ".env sets $oldKey=$oldImage. To switch images, set $newKey=$newImage in .env and rerun the update."
+  }
+}
+
+Warn-LegacyImage "MAGPIE_BACKEND_IMAGE" "kuuchen/magpie-backend" "MAGLANE_BACKEND_IMAGE" "maglane/backend"
+Warn-LegacyImage "MAGPIE_FRONTEND_IMAGE" "kuuchen/magpie-frontend" "MAGLANE_FRONTEND_IMAGE" "maglane/frontend"
 
 if (-not $LocalConfig) {
   Write-Host "Downloading latest docker-compose.yml..."
